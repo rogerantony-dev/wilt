@@ -1,30 +1,63 @@
 import type { ReactNode } from "react";
 import { Circle, ClipPath, Defs, Ellipse, G, Line, Path, Rect } from "react-native-svg";
-import { catHead, EYE_R, type Eye } from "./catdecay";
+import { catHead, EYE_R, type CatHeadModel, type Eye } from "./catdecay";
+
+const PINK = "#E08A97";
+
+/**
+ * Which layer of the head to draw. "all" is the whole head. The other three
+ * split it at the eyes, in draw order, so the eyes can sit in their own SVG
+ * between the other two and move by a native transform: react-native-svg on
+ * Android redraws a whole SVG into a bitmap whenever any prop in it animates,
+ * so eyes animated inside the figure redrew the entire cat every frame.
+ */
+export type HeadPart = "all" | "under" | "eyes" | "over";
 
 /**
  * The cat's head, drawn in its own 256 x 256 box from the [catHead] model, so
  * it looks exactly like the pill and widget frames, in the closet's fur colour. Place it with a parent
- * <G transform> (see DiscHero). `eyes` lets the caller wrap the eye group,
- * so the clock can hand it an Animated <G> that darts.
+ * <G transform> (see CatFigure). `eyes` lets the caller wrap the eye group
+ * (the sleeping cat's shut eyes use it). `part` draws one layer of it.
  */
 export function CatHead({
   t,
   fur,
   eyes = (children) => <G>{children}</G>,
   clipId = "cathead-clip",
+  part = "all",
 }: {
   t: number;
   /** Fur colour id from the closet (catdecay FURS); black when unset. */
   fur?: string;
   eyes?: (children: ReactNode) => ReactNode;
   clipId?: string;
+  part?: HeadPart;
 }) {
   const m = catHead(t, fur);
-  const PINK = "#E08A97";
+  const eyeShapes =
+    part === "all" || part === "eyes"
+      ? eyes(
+          <>
+            <EyeShape e={m.eyes[0]} />
+            <EyeShape e={m.eyes[1]} />
+          </>,
+        )
+      : null;
+  if (part === "eyes") return eyeShapes;
 
   return (
     <G>
+      {part !== "over" ? <UnderEyes m={m} clipId={clipId} /> : null}
+      {eyeShapes}
+      {part !== "under" ? <OverEyes m={m} /> : null}
+    </G>
+  );
+}
+
+/** Ears, the head, the skull patch and spots: everything the eyes sit on. */
+function UnderEyes({ m, clipId }: { m: CatHeadModel; clipId: string }) {
+  return (
+    <>
       {m.patchR > 0 ? (
         <Defs>
           <ClipPath id={clipId}>
@@ -59,14 +92,14 @@ export function CatHead({
       {m.spots.map((s, i) => (
         <Ellipse key={i} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={s.fill} opacity={s.opacity} />
       ))}
+    </>
+  );
+}
 
-      {eyes(
-        <>
-          <EyeShape e={m.eyes[0]} />
-          <EyeShape e={m.eyes[1]} />
-        </>,
-      )}
-
+/** Blush, whiskers, nose, mouth and the tear: drawn over the eyes. */
+function OverEyes({ m }: { m: CatHeadModel }) {
+  return (
+    <>
       {/* blush and whiskers: the first things to go */}
       <Ellipse cx={70} cy={168} rx={15} ry={9} fill={PINK} opacity={m.blushOpacity} />
       <Ellipse cx={186} cy={168} rx={15} ry={9} fill={PINK} opacity={m.blushOpacity} />
@@ -133,7 +166,7 @@ export function CatHead({
       {m.tearOpacity > 0 ? (
         <Path d="M184 116 q0 -14 6 -22 q6 8 6 22 a6 6 0 0 1 -12 0z" fill="#6FB3E6" opacity={m.tearOpacity} />
       ) : null}
-    </G>
+    </>
   );
 }
 

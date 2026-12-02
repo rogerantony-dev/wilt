@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AppState,
   BackHandler,
@@ -89,7 +89,18 @@ export default function App() {
   const screenRef = useRef(screen);
   screenRef.current = screen;
 
-  const refresh = useCallback(() => setStatus(getStatus()), []);
+  // Keep the same object when a read changes nothing, so a poll or a refresh
+  // that finds the same status does not re-render (and redraw) the home screen.
+  // The day is part of the key: status carries no date, and a new day with the
+  // same numbers must still recompute progress (streak, banked coins).
+  const statusKey = useRef(localToday() + JSON.stringify(status));
+  const applyStatus = useCallback((next: WiltStatus | null) => {
+    const key = localToday() + JSON.stringify(next);
+    if (key === statusKey.current) return;
+    statusKey.current = key;
+    setStatus(next);
+  }, []);
+  const refresh = useCallback(() => applyStatus(getStatus()), [applyStatus]);
 
   // Poll status for a few seconds after coming to the foreground. The
   // accessibility service writes its "connected" heartbeat a beat after you
@@ -101,7 +112,7 @@ export default function App() {
     let attempts = 0;
     const tick = () => {
       const next = getStatus();
-      setStatus(next);
+      applyStatus(next);
       const ready = next?.overlay === true && next?.accessibilityRunning === true;
       if (ready || (attempts += 1) >= 8) {
         pollRef.current = null;
@@ -110,7 +121,7 @@ export default function App() {
       pollRef.current = setTimeout(tick, 500);
     };
     tick();
-  }, []);
+  }, [applyStatus]);
 
   useMountEffect(() => {
     syncStatus();
@@ -177,9 +188,16 @@ export default function App() {
   );
   // Coins banked from finished days, less what the closet has spent.
   const balance = coinBalance(progress.coins, status?.coinsSpent ?? 0);
-  const owned = status?.ownedItems ?? [];
+  const owned = useMemo(() => status?.ownedItems ?? [], [status]);
   // What the cat wears everywhere; a stale or unowned id draws as none.
-  const outfit: Outfit = status ? normalizeOutfit(status.outfit, owned) : NO_OUTFIT;
+  const outfit: Outfit = useMemo(
+    () => (status ? normalizeOutfit(status.outfit, owned) : NO_OUTFIT),
+    [status, owned]
+  );
+  const openHistory = useCallback(() => setScreen("history"), []);
+  const openCloset = useCallback(() => setClosetOpen(true), []);
+  const openApps = useCallback(() => setAppsOpen(true), []);
+  const openLimitPicker = useCallback(() => setLimitPickerOpen(true), []);
 
   // Surface a pending streak offer when the app opens.
   useMountEffect(() => {
@@ -287,7 +305,7 @@ export default function App() {
               <AmbientField color={accent} level={burn} />
               <View className="flex-row items-center justify-between">
                 <Brand />
-                <LimitChip value={limit} onPress={() => setLimitPickerOpen(true)} />
+                <LimitChip value={limit} onPress={openLimitPicker} />
               </View>
               <Dashboard
                 streak={progress.streak}
@@ -304,10 +322,10 @@ export default function App() {
                 graceLeft={graceLeft}
                 onGrantMinute={grantMinute}
                 onChangeMode={changeMode}
-                onOpenHistory={() => setScreen("history")}
+                onOpenHistory={openHistory}
                 onOpenCoin={setCoinFrom}
-                onOpenCloset={() => setClosetOpen(true)}
-                onOpenApps={() => setAppsOpen(true)}
+                onOpenCloset={openCloset}
+                onOpenApps={openApps}
               />
           </View>
         ) : (
@@ -398,7 +416,7 @@ function fmtLimit(min: number): string {
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
-function Dashboard({
+const Dashboard = memo(function Dashboard({
   mode,
   seconds,
   count,
@@ -529,7 +547,7 @@ function Dashboard({
       </View>
     </View>
   );
-}
+});
 
 /** The Guilt disc: the vessel drains as the minutes burn, the cat wilts with it. */
 function GuiltDisc({
@@ -656,7 +674,7 @@ function TrayButton({
   );
 }
 
-function LimitChip({ value, onPress }: { value: number; onPress: () => void }) {
+const LimitChip = memo(function LimitChip({ value, onPress }: { value: number; onPress: () => void }) {
   return (
     <Button
       variant="secondary"
@@ -670,7 +688,7 @@ function LimitChip({ value, onPress }: { value: number; onPress: () => void }) {
       Limit <Text size="xs" weight="semibold">{fmtLimit(value)}</Text>
     </Button>
   );
-}
+});
 
 function LimitPicker({
   visible,

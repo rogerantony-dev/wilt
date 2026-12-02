@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import { CatFigure } from "./CatFigure";
 import { canBuy, findItem, isOwned, ITEMS, NO_OUTFIT, normalizeOutfit, SLOTS, type Item, type Outfit, type Slot } from "./closet";
@@ -11,6 +12,7 @@ import { Text } from "./ui/text";
 import { Typography } from "./ui/typography";
 import { buyItem, wearItem } from "../modules/wiltnative";
 import { feel } from "../lib/haptics";
+import { useMountEffect } from "./useMountEffect";
 
 /** The closet always shows the cat fresh, so the clothes read clearly. */
 const FRESH = 0.02;
@@ -38,6 +40,32 @@ const CROP: Record<Slot, string> = {
   // The fur shows on the whole head, in the pill box like the top.
   fur: "0 -10 256 240",
 };
+
+/**
+ * How much of the head each slot's tile draws, given its crop above. The body
+ * crop starts below the eyes and mouth, so only the chin of the head shows;
+ * the bottom crop shows none of it. The closet's cat is always FRESH, so
+ * nothing droops into view. The head is most of a tile's shapes, and every
+ * shape is a native view mounted and drawn when the tab opens.
+ */
+const TILE_HEAD: Record<Slot, "all" | "under" | "none"> = {
+  top: "all",
+  body: "under",
+  bottom: "none",
+  fur: "all",
+};
+
+/**
+ * The tiles wait for the sheet to land (BottomSheet's open spring runs 420 ms)
+ * and then fade in. Mounting a tab's dozen cats takes a long frame or two; in
+ * the same commit as the sheet that stalled the start of its slide, and once
+ * it has landed nothing is moving to stutter.
+ */
+const TILES_AFTER_MS = 440;
+
+/** A tab already drawn stays mounted, hidden, so switching back costs nothing. */
+const HIDDEN_GRID = { position: "absolute", top: 0, left: 0, right: 0, opacity: 0 } as const;
+const GRID = { flexDirection: "row", flexWrap: "wrap", gap: GAP } as const;
 
 /**
  * The closet: dress the cat in what it owns, try on what it doesn't, and buy
@@ -80,10 +108,21 @@ function Closet({
   onChanged: () => void;
 }) {
   const [tab, setTab] = useState<Slot>("top");
+  // Tabs opened so far this visit, kept mounted (see HIDDEN_GRID).
+  const [visited, setVisited] = useState<Slot[]>(["top"]);
+  const pickTab = (next: Slot) => {
+    setTab(next);
+    setVisited((prev) => (prev.includes(next) ? prev : [...prev, next]));
+  };
   const [tryOn, setTryOn] = useState<Partial<Record<Slot, string>>>({});
   // Measured: three tiles one pixel too wide wrap the grid to two columns.
   const [gridW, setGridW] = useState(0);
   const tileW = Math.floor((gridW - GAP * 2) / 3);
+  const [landed, setLanded] = useState(false);
+  useMountEffect(() => {
+    const id = setTimeout(() => setLanded(true), TILES_AFTER_MS);
+    return () => clearTimeout(id);
+  });
 
   const outfit = normalizeOutfit(rawOutfit, owned);
   // A try-on only counts while the item is still locked; once bought it is worn.
@@ -108,6 +147,13 @@ function Closet({
       setTryOn((prev) => ({ ...prev, [tab]: prev[tab] === item.id ? undefined : item.id }));
     }
   };
+
+  // One stable handler for every tile, reading the latest `press`, so the
+  // memoised tiles only re-render (and redraw their SVGs) when their own
+  // props change, not on every try-on.
+  const pressRef = useRef(press);
+  pressRef.current = press;
+  const onPressItem = useCallback((item: Item) => pressRef.current(item), []);
 
   const buy = (item: Item) => {
     if (buyItem(tab, item.id, balance)) {
@@ -145,29 +191,37 @@ function Closet({
         </View>
 
         <View className="mt-4">
-          <Segmented options={TABS} value={tab} onChange={setTab} />
+          <Segmented options={TABS} value={tab} onChange={pickTab} />
         </View>
       </SheetHeader>
 
       <SheetScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 12, paddingBottom: 16 }}>
-        <View
-          style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}
-          onLayout={(e) => setGridW(e.nativeEvent.layout.width)}
-        >
-          {tileW > 0
-            ? ITEMS[tab].map((item) => (
-                <Tile
-                  key={`${tab}-${item.id}`}
-                  item={item}
-                  fur={shown.fur}
-                  width={tileW}
-                  worn={outfit[tab] === item.id}
-                  locked={!isOwned(owned, tab, item.id)}
-                  trying={tried?.id === item.id}
-                  onPress={() => press(item)}
-                />
-              ))
-            : null}
+        <View onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
+          {landed && tileW > 0 ? (
+            <Animated.View entering={FadeIn.duration(180)}>
+              {SLOTS.filter((slot) => visited.includes(slot)).map((slot) => (
+                <View
+                  key={slot}
+                  style={slot === tab ? GRID : [GRID, HIDDEN_GRID]}
+                  pointerEvents={slot === tab ? "auto" : "none"}
+                  importantForAccessibility={slot === tab ? "auto" : "no-hide-descendants"}
+                >
+                  {ITEMS[slot].map((item) => (
+                    <Tile
+                      key={item.id}
+                      item={item}
+                      fur={shown.fur}
+                      width={tileW}
+                      worn={outfit[slot] === item.id}
+                      locked={!isOwned(owned, slot, item.id)}
+                      trying={trying(slot)?.id === item.id}
+                      onPress={onPressItem}
+                    />
+                  ))}
+                </View>
+              ))}
+            </Animated.View>
+          ) : null}
         </View>
       </SheetScrollView>
 
@@ -203,7 +257,7 @@ function Closet({
 }
 
 /** One item, drawn on the cat and cropped to its slot. */
-function Tile({
+const Tile = memo(function Tile({
   item,
   fur,
   width,
@@ -219,7 +273,7 @@ function Tile({
   worn: boolean;
   locked: boolean;
   trying: boolean;
-  onPress: () => void;
+  onPress: (item: Item) => void;
 }) {
   const height = Math.round(width * 1.08);
   const ring = worn ? C.toxic : trying ? C.bone : null;
@@ -228,7 +282,7 @@ function Tile({
       accessibilityRole="button"
       accessibilityLabel={locked ? `${item.name}, ${item.price} coins` : item.name}
       accessibilityState={{ selected: worn }}
-      onPress={onPress}
+      onPress={() => onPress(item)}
       className="items-center justify-end active:opacity-80"
       style={[
         GLASS,
@@ -245,6 +299,7 @@ function Tile({
           height={Math.round(height * 0.72)}
           headOnly={item.slot === "top" || item.slot === "fur"}
           viewBox={CROP[item.slot]}
+          head={TILE_HEAD[item.slot]}
         />
       </View>
       <Text numberOfLines={1} style={{ fontSize: 11, lineHeight: 14, color: worn ? C.bone : C.ash }}>
@@ -269,4 +324,4 @@ function Tile({
       ) : null}
     </Pressable>
   );
-}
+});

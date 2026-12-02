@@ -2,6 +2,7 @@
  * Wilt's icons, from the Hugeicons set PanelUI ships. One stroke weight, one
  * size scale, so the glyphs read as a family instead of a mix of libraries.
  */
+import { memo } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react-native";
 import HgStopWatch from "@hugeicons/core-free-icons/StopWatchIcon";
 import HgShield from "@hugeicons/core-free-icons/Shield01Icon";
@@ -26,10 +27,13 @@ import HgTShirt from "@hugeicons/core-free-icons/TShirtIcon";
 
 export type IconProps = { size?: number; color?: string; strokeWidth?: number };
 
+// Memoised: each glyph is its own SVG, which react-native-svg on Android
+// redraws into a bitmap whenever it re-renders, so an icon whose props have
+// not changed should not re-render with its parent.
 function make(glyph: IconSvgElement, defaultSize = 18) {
-  return function Icon({ size = defaultSize, color = "#F2F1EC", strokeWidth = 1.8 }: IconProps) {
+  return memo(function Icon({ size = defaultSize, color = "#F2F1EC", strokeWidth = 1.8 }: IconProps) {
     return <HugeiconsIcon icon={glyph} size={size} color={color} strokeWidth={strokeWidth} />;
-  };
+  });
 }
 
 export const StopwatchIcon = make(HgStopWatch);

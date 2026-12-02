@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { memo, useRef, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, {
   Easing,
@@ -13,15 +13,13 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 
-import { CatFigure } from "./CatFigure";
+import { CatFigure, type EyeMotion } from "./CatFigure";
 import { EYE_R, EYE_X, EYE_Y } from "./catdecay";
 import { FIGURE_BOX } from "./catshapes";
-import { translateXScaleY } from "./catmatrix";
 import { NO_OUTFIT, type Outfit } from "./closet";
 import { Text } from "./ui/text";
 import { useMountEffect } from "./useMountEffect";
 
-const AnimatedG = Animated.createAnimatedComponent(G);
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse);
 
@@ -53,7 +51,7 @@ function shades(color: string): [string, string, string] {
  * burn, and the cat stands in it, awake, eyes darting. In Block the disc is
  * full and green and the cat sleeps (`asleep`). The cat wears `outfit`.
  */
-export function DiscHero({
+export const DiscHero = memo(function DiscHero({
   color,
   level,
   t,
@@ -90,20 +88,23 @@ export function DiscHero({
       false
     );
   });
-  fill.value = withTiming(Math.max(0, Math.min(1, level)), {
-    duration: reduceMotion ? 0 : 900,
-    easing: Easing.out(Easing.cubic),
-  });
+  // Ease to a new level only when it changes. Restarting the timing on every
+  // render redrew the disc's SVG for 900 ms each time the home screen rendered.
+  const shownLevel = useRef(level);
+  if (shownLevel.current !== level) {
+    shownLevel.current = level;
+    fill.value = withTiming(Math.max(0, Math.min(1, level)), {
+      duration: reduceMotion ? 0 : 900,
+      easing: Easing.out(Easing.cubic),
+    });
+  }
+  // Stable across renders, so the memoised cat does not redraw.
+  const eyeMotion = useRef<EyeMotion>({ dart, blink }).current;
 
   const halo = useAnimatedStyle(() => ({
     opacity: 0.55 + 0.45 * breathe.value,
     transform: [{ scale: 0.96 + 0.06 * breathe.value }],
   }));
-  const eyeProps = useAnimatedProps(() => ({
-    matrix: asleep
-      ? translateXScaleY(0, 0.04, EYE_Y)
-      : translateXScaleY(-6 + dart.value * 12, 1 - blink.value, EYE_Y),
-  })) as never;
   // The liquid: a rect whose top edge is at the level, plus a slightly lighter
   // ellipse riding the surface so it reads as a fill and not a flat band.
   const liquidProps = useAnimatedProps(() => ({
@@ -150,7 +151,8 @@ export function DiscHero({
           clipId="disc-cat"
           width={CAT_W}
           height={CAT_H}
-          eyes={(children: ReactNode) => <AnimatedG animatedProps={eyeProps}>{children}</AnimatedG>}
+          eyes={asleep ? shutEyes : undefined}
+          eyeMotion={asleep ? undefined : eyeMotion}
         >
           {asleep ? (
             <>
@@ -182,4 +184,10 @@ export function DiscHero({
       </Text>
     </View>
   );
-}
+});
+
+/** The sleeping cat's eyes: squashed shut about their centre line, and still. */
+const SHUT = 0.04;
+const shutEyes = (children: ReactNode) => (
+  <G transform={`matrix(1 0 0 ${SHUT} 0 ${EYE_Y - SHUT * EYE_Y})`}>{children}</G>
+);

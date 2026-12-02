@@ -57,10 +57,20 @@ export function HistoryScreen({
   visible: boolean;
   onClose: () => void;
 }) {
+  return (
+    <TallSheet visible={visible} onClose={onClose}>
+      {/* Mounted per open (TallSheet unmounts its children on close), so the
+          history is read fresh each time and nothing runs while it is shut. */}
+      <History />
+    </TallSheet>
+  );
+}
+
+function History() {
   const [range, setRange] = useState<HistoryRange>("7d");
   const [metric, setMetric] = useState<Metric>("time");
 
-  // Read once per screen open (the screen remounts each time it's shown).
+  // Read once per open: this mounts each time the sheet does.
   const history = useMemo(() => getHistory(), []);
   const today = useMemo(() => localToday(), []);
   const view = useMemo(() => buildView(history, range, today), [history, range, today]);
@@ -91,7 +101,7 @@ export function HistoryScreen({
     : "—";
 
   return (
-    <TallSheet visible={visible} onClose={onClose}>
+    <>
       <SheetHeader style={{ paddingHorizontal: 24, paddingBottom: 4, paddingTop: 8 }}>
         <Typography type="h3" className="mt-1" style={{ letterSpacing: -0.6 }}>
           History
@@ -181,7 +191,7 @@ export function HistoryScreen({
           </View>
         </View>
       </SheetScrollView>
-    </TallSheet>
+    </>
   );
 }
 

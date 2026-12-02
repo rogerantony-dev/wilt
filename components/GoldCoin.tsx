@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Stop } from "react-native-svg";
 
 /**
@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Stop } from "react-na
  * stamped in, and a white shine on the top left. Drawn at any size from one
  * 64-unit box.
  */
-export function GoldCoin({ size }: { size: number }) {
+export const GoldCoin = memo(function GoldCoin({ size }: { size: number }) {
   // Gradient ids stay unique per coin; useId's colons are not valid in url().
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const face = `coinface${id}`;
@@ -35,4 +35,4 @@ export function GoldCoin({ size }: { size: number }) {
       <Ellipse cx={22} cy={18} rx={9} ry={4.5} fill="#fff" opacity={0.35} transform="rotate(-35 22 18)" />
     </Svg>
   );
-}
+});

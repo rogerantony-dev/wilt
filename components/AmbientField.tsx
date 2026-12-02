@@ -1,9 +1,8 @@
-import { createContext, useContext } from "react";
-import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
+import { createContext, memo, useContext, useRef } from "react";
+import { Image, StyleSheet, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse);
+const GLOW = require("../assets/glow.png");
 
 /**
  * A soft colour field that rises from the bottom of the screen in the rung
@@ -12,41 +11,44 @@ const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse);
  * fill most of it as the limit approaches, so the mood is readable before
  * any number is. It sits behind everything and ignores touches. Colour and
  * height ease to each new reading.
+ *
+ * Drawn as the pre-rendered glow image the system tints (as SheetGlow is),
+ * and grown with a native scale. It was a full-screen SVG gradient whose
+ * ellipse animated, which react-native-svg on Android redraws in software
+ * into a screen-sized bitmap on every frame of the change.
  */
-export function AmbientField({ color, level }: { color: string; level: number }) {
-  const { width, height } = useWindowDimensions();
+export const AmbientField = memo(function AmbientField({ color, level }: { color: string; level: number }) {
   const k = Math.max(0, Math.min(1, level));
   // Visible from the first minute: opacity 0.42 -> 0.72 and reach 0.50 -> 0.88
   // of the screen as the day burns.
   const alpha = useSharedValue(0.42 + 0.3 * k);
   const reach = useSharedValue(0.5 + 0.38 * k);
-  const ease = { duration: 900, easing: Easing.out(Easing.cubic) };
-  alpha.value = withTiming(0.42 + 0.3 * k, ease);
-  reach.value = withTiming(0.5 + 0.38 * k, ease);
+  // Ease only when the level moves, not on every render.
+  const shown = useRef(k);
+  if (shown.current !== k) {
+    shown.current = k;
+    const ease = { duration: 900, easing: Easing.out(Easing.cubic) };
+    alpha.value = withTiming(0.42 + 0.3 * k, ease);
+    reach.value = withTiming(0.5 + 0.38 * k, ease);
+  }
 
-  // Gradient stops have no native view of their own, so the whole blob's
-  // opacity and reach are what animate; the stops stay static.
-  const blobProps = useAnimatedProps(() => ({ ry: height * reach.value, opacity: alpha.value }));
+  // The box is the old ellipse at full reach: centre x 50%, y 104%, radii
+  // 110% x 100%. Scaling it about its centre sets the vertical radius.
+  const field = useAnimatedStyle(() => ({
+    opacity: alpha.value,
+    transform: [{ scaleY: reach.value }],
+  }));
 
   return (
-    <Svg
-      pointerEvents="none"
-      style={StyleSheet.absoluteFill}
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-    >
-      <Defs>
-        <RadialGradient id="ambient" cx="50%" cy="100%" rx="62%" ry="100%" gradientUnits="objectBoundingBox">
-          <Stop offset="0" stopColor={color} stopOpacity={1} />
-          <Stop offset="0.45" stopColor={color} stopOpacity={0.42} />
-          <Stop offset="1" stopColor={color} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <AnimatedEllipse cx={width / 2} cy={height * 1.04} rx={width * 1.1} animatedProps={blobProps} fill="url(#ambient)" />
-    </Svg>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={{ position: "absolute", left: "-60%", width: "220%", top: "4%", height: "200%" }}>
+        <Animated.View style={[StyleSheet.absoluteFill, field]}>
+          <Image source={GLOW} tintColor={color} resizeMode="stretch" style={{ width: "100%", height: "100%" }} />
+        </Animated.View>
+      </View>
+    </View>
   );
-}
+});
 
 /**
  * The day's accent: green, amber or red by how the budget stands, green in
@@ -54,8 +56,6 @@ export function AmbientField({ color, level }: { color: string; level: number })
  * the portal every sheet renders into) and read by every glowing surface.
  */
 export const DayAccent = createContext("#38C786");
-
-const GLOW = require("../assets/glow.png");
 
 /**
  * The glass sheets' backdrop: the same low field as the home screen's, in the

@@ -24,7 +24,9 @@ const ACCESSIBILITY_DESCRIPTION =
   "Wilt uses this service to tell when Instagram Reels or YouTube Shorts is " +
   "on screen, so it can count the time you spend there and, once you reach the " +
   "daily limit you set, close the feed. It reads screen content only inside " +
-  "Instagram and YouTube. Nothing is recorded, and no data leaves your phone.";
+  "Instagram and YouTube. It also sees which app is open, so it can time any " +
+  "app you choose to block. Only daily totals are kept, on your phone; no data " +
+  "is sent anywhere or shared.";
 
 /**
  * Wires up the native Reel-counter:

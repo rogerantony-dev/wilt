@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Image,
   Pressable,
@@ -14,7 +14,6 @@ import Animated, {
   interpolate,
   interpolateColor,
   runOnJS,
-  useAnimatedProps,
   useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
@@ -32,7 +31,6 @@ import { ChevronRightIcon, LockIcon, TickCircleIcon, TickIcon } from "./icons";
 import Svg, {
   Circle,
   Defs,
-  G,
   LinearGradient,
   RadialGradient,
   Rect,
@@ -41,23 +39,23 @@ import Svg, {
 import * as IntentLauncher from "expo-intent-launcher";
 import { LimitSlider } from "./LimitSlider";
 import { Button } from "./ui/button";
-import { GLASS, HAIRLINE, PrimaryButton } from "./kit";
+import { AccentButton, GhostButton, GLASS, HAIRLINE, PrimaryButton } from "./kit";
+import { Sheet } from "./Sheet";
 import { AmbientField } from "./AmbientField";
 import { Switch } from "./ui/switch";
 import { Typography } from "./ui/typography";
 
-import { Brand, C } from "./console";
+import { Brand, C, Kicker } from "./console";
 import { InstagramMark, YouTubeMark } from "./BrandMarks";
 import { CatHead } from "./CatHead";
-import { EYE_Y } from "./catdecay";
-import { translateXScaleY } from "./catmatrix";
+import { CatFigure, type EyeMotion } from "./CatFigure";
+import { NO_OUTFIT } from "./closet";
 import { useMountEffect } from "./useMountEffect";
 import { feel } from "../lib/haptics";
 import { setLimitNow, setMode, type WiltMode } from "../modules/wiltnative";
 import { LIMIT_OPTIONS } from "./progress";
 import { limitColor, withAlpha } from "./limitramp";
 
-const AnimatedG = Animated.createAnimatedComponent(G);
 
 const ANDROID_PACKAGE = "com.rogerantony.wilt";
 const WASTE = "#E0913C";
@@ -146,6 +144,10 @@ export function OnboardingFlow({
     setLim(n);
     setLimitNow(n);
   };
+
+  // Play's prominent disclosure: the service is only switched on (or Settings
+  // opened) after an explicit Agree on this sheet. Dismissing it is a no.
+  const [disclosing, setDisclosing] = useState(false);
 
   if (overlayDone && accessibilityDone) {
     return <ReadyScreen onFinish={onFinish} />;
@@ -269,7 +271,7 @@ export function OnboardingFlow({
                     title="Accessibility service"
                     body={canTurnOn ? "One tap and it's on." : "Find “Wilt Reel Counter” and turn it on."}
                     action={canTurnOn ? "Turn on" : "Open settings"}
-                    onPress={onTurnOnService}
+                    onPress={() => setDisclosing(true)}
                   />
                 </View>
                 <View className="mt-5 flex-row items-start gap-2">
@@ -299,7 +301,65 @@ export function OnboardingFlow({
           />
         </View>
       </View>
+
+      <AccessibilityDisclosure
+        visible={disclosing}
+        canTurnOn={canTurnOn}
+        onAgree={() => {
+          setDisclosing(false);
+          onTurnOnService();
+        }}
+        onDecline={() => setDisclosing(false)}
+      />
     </View>
+  );
+}
+
+/**
+ * The prominent disclosure Play requires before an accessibility service that
+ * is not an assistive tool: what is read, why, what is kept, and an explicit
+ * Agree. Keep it in step with ACCESSIBILITY_DESCRIPTION in withReelCounter.js
+ * and the privacy policy.
+ */
+function AccessibilityDisclosure({
+  visible,
+  canTurnOn,
+  onAgree,
+  onDecline,
+}: {
+  visible: boolean;
+  canTurnOn: boolean;
+  onAgree: () => void;
+  onDecline: () => void;
+}) {
+  return (
+    <Sheet visible={visible} onDismiss={onDecline}>
+      <View className="gap-5">
+        <View className="gap-2">
+          <Kicker>Accessibility service</Kicker>
+          <Typography type="h3" style={{ letterSpacing: -0.5 }}>
+            What Wilt reads, and why
+          </Typography>
+          <Typography type="body-sm" muted className="leading-6">
+            Wilt uses Android's Accessibility service to read what is on screen inside Instagram and
+            YouTube. That is how it knows a Reel or a Short is playing, counts the time, and covers
+            the feed at your limit.
+          </Typography>
+          <Typography type="body-sm" muted className="leading-6">
+            It also sees which app is open, so it can time any app you choose to block. It does not
+            read the content of any other app.
+          </Typography>
+          <Typography type="body-sm" muted className="leading-6">
+            Only your daily totals are kept, on this phone. Nothing is sent anywhere or shared with
+            anyone.
+          </Typography>
+        </View>
+        <View className="gap-2.5">
+          <AccentButton onPress={onAgree}>{canTurnOn ? "Agree and turn on" : "Agree and open settings"}</AccentButton>
+          <GhostButton onPress={onDecline}>Not now</GhostButton>
+        </View>
+      </View>
+    </Sheet>
   );
 }
 
@@ -912,9 +972,7 @@ function ReadyScreen({ onFinish }: { onFinish: () => void }) {
     opacity: enter.value,
     transform: [{ translateY: (1 - enter.value) * 26 }],
   }));
-  const eyeProps = useAnimatedProps(() => ({
-    matrix: translateXScaleY(-6 + dart.value * 12, 1 - blink.value, EYE_Y),
-  })) as never;
+  const eyeMotion = useRef<EyeMotion>({ dart, blink }).current;
 
   return (
     <View className="flex-1 px-6 pb-3 pt-3">
@@ -931,13 +989,16 @@ function ReadyScreen({ onFinish }: { onFinish: () => void }) {
             <Circle cx={160} cy={160} r={160} fill="url(#halo)" />
           </Svg>
         </Animated.View>
-        <Svg width={220} height={220} viewBox="0 0 256 256">
-          <CatHead
-            t={0.02}
-            clipId="ready-clip"
-            eyes={(children) => <AnimatedG animatedProps={eyeProps}>{children}</AnimatedG>}
-          />
-        </Svg>
+        <CatFigure
+          t={0.02}
+          outfit={NO_OUTFIT}
+          clipId="ready"
+          width={220}
+          height={220}
+          headOnly
+          viewBox="0 0 256 256"
+          eyeMotion={eyeMotion}
+        />
       </Animated.View>
       <Animated.View style={copy}>
         <Copy title="You’re set." sub="Go have an evening." />

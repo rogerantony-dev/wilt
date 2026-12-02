@@ -41,30 +41,44 @@ carefully and specifically. Vagueness reads as evasion.
 >
 > Outside those two apps the service subscribes only to window-switch events
 > (TYPE_WINDOW_STATE_CHANGED and TYPE_WINDOWS_CHANGED), which carry the package
-> name or window title of the app coming to the front. It uses that for one
-> purpose: some UPI and banking apps refuse to run while any third-party
-> accessibility service is enabled, so when such an app comes to the front the
-> service disables itself (AccessibilityService.disableSelf) and notifies the
-> user, who re-enables it afterwards. No content of any other app is read.
+> name or window title of the app coming to the front. It uses that to time any
+> other app the user has chosen to block in the Apps sheet, and to recognise
+> UPI and banking apps so it never draws over or blocks them. No content of any
+> other app is read.
 
-**How users are told, before enabling it:** The onboarding flow has a dedicated
-screen explaining both permissions before either is requested. Its wording:
-"This is how Wilt sees Reels and floats the timer. It only reads Instagram and
-YouTube, nothing else, and your data stays on this device." The service also
-carries an `android:description` shown in Android's own accessibility settings.
+**How users are told, before enabling it:** On the onboarding permissions page,
+tapping the Accessibility service row opens a dedicated disclosure sheet before
+anything else happens. Android's Accessibility settings are opened only after
+the user taps "Agree and open settings"; "Not now", the back button or a tap
+outside closes the sheet and nothing is turned on. Its wording (keep in step
+with `AccessibilityDisclosure` in `components/Onboarding.tsx`):
+
+> **Accessibility service.** What Wilt reads, and why.
+> Wilt uses Android's Accessibility service to read what is on screen inside
+> Instagram and YouTube. That is how it knows a Reel or a Short is playing,
+> counts the time, and covers the feed at your limit.
+> It also sees which app is open, so it can time any app you choose to block.
+> It does not read the content of any other app.
+> Only your daily totals are kept, on this phone. Nothing is sent anywhere or
+> shared with anyone.
+> [Agree and open settings] [Not now]
+
+The service also carries an `android:description` shown in Android's own
+accessibility settings.
 
 **Video demo:** Play asks for a link to a short video showing the prominent
-disclosure and the feature in use. Recorded 6 September 2026 as
-`docs/store/wilt-demo.mp4` (72 s, 1080x2340). Upload it unlisted to YouTube and
-paste the link into the declaration.
+disclosure and the feature in use. The 6 September 2026 recording
+(`docs/store/wilt-demo.mp4`) predates the onboarding redesign and no longer
+shows a disclosure; it was the likely cause of the 1 December 2026 "Missing
+prominent disclosure" rejection. Re-record it from a fresh install, upload it
+unlisted to YouTube, and paste the link into the declaration.
 
-What it shows, in order: the onboarding tour, the permissions page with the
-disclosure ("This is how Wilt sees Reels and floats the timer. It only reads
-Instagram and YouTube, nothing else, and your data stays on this device"),
-tapping through to Android's Accessibility settings, Installed apps, the Wilt
-Reel Counter page with the system-shown description, the switch and the "Allow
-Wilt Reel Counter to have full control" dialog, back to the dashboard, then
-Instagram Reels with the floating timer counting.
+What it must show, in order: the onboarding tour, the permissions page, a tap
+on the Accessibility service row, the disclosure sheet held on screen long
+enough to read, "Agree and open settings", Android's Accessibility settings,
+Installed apps, the Wilt Reel Counter page with the system-shown description,
+the switch and the "Allow Wilt Reel Counter to have full control" dialog, back
+to the dashboard, then Instagram Reels with the floating timer counting.
 
 Re-record it whenever the onboarding copy or the service description changes.
 
