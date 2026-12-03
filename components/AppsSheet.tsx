@@ -11,6 +11,7 @@ import { Switch } from "./ui/switch";
 import { Text } from "./ui/text";
 import { Typography } from "./ui/typography";
 import { listApps, type WiltApp, type WiltSurface } from "../modules/wiltnative";
+import { showsParts, type GuardMode } from "./guardmode";
 
 const WASTE = "#E0913C";
 const DIVIDER = { borderTopWidth: 1, borderTopColor: "rgba(242,241,236,0.06)" } as const;
@@ -49,18 +50,27 @@ const GROUPS: { app: string; icon: ReactNode; rows: { key: WiltSurface; label: s
  *
  * "Add an app" swaps the sheet's body for the installed-app list rather than
  * stacking a second sheet on top.
+ *
+ * The first row is Precise mode. It only shows the mode and opens its sheet;
+ * the accessibility service behind it is switched in Settings. In Standard
+ * mode Wilt sees only which app is open, so Instagram and YouTube are plain app
+ * switches like an added app, with no "Entire app" row: on when any part is
+ * guarded, and flipping one sets every part.
  */
 export function AppsSheet({
   visible,
+  mode,
   surfaces,
   pendingOff,
   customApps,
   onToggle,
   onAddApp,
   onRemoveApp,
+  onOpenPrecise,
   onClose,
 }: {
   visible: boolean;
+  mode: GuardMode;
   surfaces: Partial<Record<WiltSurface, boolean>>;
   pendingOff: WiltSurface[];
   customApps: WiltApp[];
@@ -68,12 +78,16 @@ export function AppsSheet({
   onToggle: (keys: WiltSurface[], on: boolean) => void;
   onAddApp: (pkg: string) => void;
   onRemoveApp: (pkg: string) => void;
+  /** Opens the Precise mode sheet; the row never switches it directly. */
+  onOpenPrecise: () => void;
   onClose: () => void;
 }) {
   // null: the main list. "loading": the picker, listing apps. An array: picking.
   const [choices, setChoices] = useState<WiltApp[] | "loading" | null>(null);
 
   const guardedToday = (key: WiltSurface) => surfaces[key] === true;
+  const precise = mode === "precise";
+  const parts = showsParts(mode);
   const pending = (key: WiltSurface) => pendingOff.includes(key);
 
   const close = () => {
@@ -150,8 +164,48 @@ export function AppsSheet({
 
       <SheetScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 36 }}>
         <View className="px-6">
-          {GROUPS.map((group) => {
+          <View className="mt-5 rounded-2xl" style={GLASS}>
+            <SwitchRow
+              label="Precise mode"
+              caption={
+                precise
+                  ? "On. Google Pay may block payments until you turn this off and restart."
+                  : "Guard only Reels, Shorts and the parts you pick."
+              }
+              a11y="Precise mode"
+              on={precise}
+              pending={false}
+              onChange={onOpenPrecise}
+              opens
+            />
+          </View>
+
+          {parts ? null : (
+            // Standard: Instagram and YouTube are plain app switches, like an
+            // added app. On when any part is guarded; flipping sets every part.
+            <View className="mt-5 rounded-2xl" style={GLASS}>
+              {GROUPS.map((group, i) => {
+                const keys = group.rows.map((r) => r.key);
+                const today = keys.some(guardedToday);
+                const on = keys.some((k) => guardedToday(k) && !pending(k));
+                return (
+                  <SwitchRow
+                    key={group.app}
+                    icon={<View className="h-7 w-7 items-center justify-center">{group.icon}</View>}
+                    label={group.app}
+                    a11y={group.app}
+                    on={on}
+                    pending={today && !on}
+                    onChange={(next) => onToggle(keys, next)}
+                    divider={i > 0}
+                  />
+                );
+              })}
+            </View>
+          )}
+          {parts && GROUPS.map((group) => {
             const keys = group.rows.map((r) => r.key);
+            // On exactly when every part is.
             const wholeToday = keys.every(guardedToday);
             const wholeOn = wholeToday && !keys.some(pending);
             return (
@@ -181,6 +235,11 @@ export function AppsSheet({
               </View>
             );
           })}
+          {parts ? null : (
+            <Text size="xs" className="mt-3 pl-1 leading-snug text-dim">
+              Picking parts needs Precise mode.
+            </Text>
+          )}
 
           <View className="mt-5 gap-2">
             <GroupLabel>Other apps</GroupLabel>
@@ -250,7 +309,11 @@ function AppIcon({ uri }: { uri: string | null }) {
   );
 }
 
-/** One switch row. The whole row flips the switch, not just the switch itself. */
+/**
+ * One switch row. The whole row flips the switch, not just the switch itself.
+ * With [opens], the row only opens something (the switch shows a state it
+ * can't change here), so it taps rather than toggles.
+ */
 function SwitchRow({
   icon,
   label,
@@ -261,6 +324,7 @@ function SwitchRow({
   onChange,
   onRemove,
   divider = false,
+  opens = false,
 }: {
   icon?: ReactNode;
   label: string;
@@ -271,16 +335,19 @@ function SwitchRow({
   onChange: (on: boolean) => void;
   onRemove?: () => void;
   divider?: boolean;
+  opens?: boolean;
 }) {
+  const press = () => {
+    feel(opens ? "tap" : on ? "toggleOff" : "toggleOn");
+    onChange(!on);
+  };
   return (
     <Pressable
-      accessibilityRole="switch"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={a11y}
-      onPress={() => {
-        feel(on ? "toggleOff" : "toggleOn");
-        onChange(!on);
-      }}
+      // A row that only opens something is a button to a screen reader.
+      accessibilityRole={opens ? "button" : "switch"}
+      accessibilityState={opens ? undefined : { checked: on }}
+      accessibilityLabel={opens ? `${a11y}, ${on ? "on" : "off"}` : a11y}
+      onPress={press}
       className="flex-row items-center gap-3 px-4 py-3 active:bg-bone/5"
       style={divider ? DIVIDER : undefined}
     >
@@ -310,7 +377,7 @@ function SwitchRow({
           Remove
         </Button>
       ) : null}
-      <Switch value={on} label={a11y} haptics onValueChange={onChange} />
+      <Switch value={on} label={a11y} haptics={!opens} onValueChange={opens ? press : onChange} />
     </Pressable>
   );
 }

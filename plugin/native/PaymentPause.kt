@@ -238,6 +238,15 @@ object PaymentPause {
     fun restore(context: Context, reason: String) {
         val setUp = prefs(context).getLong("lastConnectedAt", 0L) > 0L
         if (!setUp || !canWriteSecureSettings(context)) return
+        // Standard mode can guard without the service (Usage access and the
+        // overlay are granted), so a service the user turned off (Precise mode
+        // off, for Google Pay) stays off; GuardStartReceiver starts Standard.
+        if (!expo.modules.wiltnative.UsageGuard.accessibilityEnabled(context) &&
+            expo.modules.wiltnative.UsageGuard.standardPermitted(context)
+        ) {
+            Log.i(TAG, "not restoring the accessibility service: Standard mode can run ($reason)")
+            return
+        }
         Log.i(TAG, "restoring the accessibility service: $reason")
         if (enableService(context)) scheduleVerify(context, attempt = 1)
     }

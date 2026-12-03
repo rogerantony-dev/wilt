@@ -27,8 +27,13 @@ class WiltnativeModule : Module() {
       val context = appContext.reactContext?.applicationContext
         ?: return@Function defaultStatus()
 
+      // Opening Wilt after granting Usage access (or turning Precise mode off)
+      // starts Standard mode's watcher; cheap when it is already where it should be.
+      UsageGuard.ensure(context)
+
       mapOf(
         "overlay" to Settings.canDrawOverlays(context),
+        "usageAccess" to UsageGuard.hasUsageAccess(context),
         "accessibilityEnabled" to isAccessibilityEnabled(context),
         "accessibilityRunning" to isAccessibilityRunning(context),
         "todayCount" to todayCount(context),
@@ -96,6 +101,18 @@ class WiltnativeModule : Module() {
     Function("turnOnService") {
       val context = appContext.reactContext?.applicationContext ?: return@Function false
       turnOnService(context)
+    }
+
+    // Settings > Usage access, on Wilt's own page where the phone allows it.
+    Function("openUsageAccessSettings") {
+      val context = appContext.reactContext?.applicationContext
+      if (context != null) openUsageAccessSettings(context)
+    }
+
+    // Settings > Accessibility on Wilt's entry, to turn Precise mode off.
+    Function("openAccessibilitySettings") {
+      val context = appContext.reactContext?.applicationContext
+      if (context != null) openServiceSettings(context)
     }
 
     Function("setMode") { mode: String ->
@@ -169,6 +186,7 @@ class WiltnativeModule : Module() {
 
   private fun defaultStatus(): Map<String, Any?> = mapOf(
     "overlay" to false,
+    "usageAccess" to false,
     "accessibilityEnabled" to false,
     "accessibilityRunning" to false,
     "todayCount" to 0,
@@ -306,11 +324,27 @@ class WiltnativeModule : Module() {
     val id = serviceId(context)
     val args = android.os.Bundle().apply { putString(":settings:fragment_args_key", id) }
     val intent = android.content.Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-      addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      // A fresh Settings task: with one already open (onboarding's Usage
+      // access page, say), NEW_TASK alone just brings that page back.
+      addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
       putExtra(":settings:fragment_args_key", id)
       putExtra(":settings:show_fragment_args", args)
     }
     runCatching { context.startActivity(intent) }
+  }
+
+  /**
+   * Usage access settings. Android 10+ opens Wilt's own page when given the
+   * package; some skins ignore it or refuse the URI, so fall back to the list.
+   */
+  private fun openUsageAccessSettings(context: Context) {
+    val action = Settings.ACTION_USAGE_ACCESS_SETTINGS
+    val flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+    val direct = android.content.Intent(action)
+      .setData(android.net.Uri.fromParts("package", context.packageName, null))
+      .addFlags(flags)
+    if (runCatching { context.startActivity(direct) }.isSuccess) return
+    runCatching { context.startActivity(android.content.Intent(action).addFlags(flags)) }
   }
 
   private fun isAccessibilityEnabled(context: Context): Boolean {

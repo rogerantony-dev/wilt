@@ -52,7 +52,7 @@ import { CatFigure, type EyeMotion } from "./CatFigure";
 import { NO_OUTFIT } from "./closet";
 import { useMountEffect } from "./useMountEffect";
 import { feel } from "../lib/haptics";
-import { setLimitNow, setMode, type WiltMode } from "../modules/wiltnative";
+import { openUsageAccessSettings, setLimitNow, setMode, type WiltMode } from "../modules/wiltnative";
 import { LIMIT_OPTIONS } from "./progress";
 import { limitColor, withAlpha } from "./limitramp";
 
@@ -84,24 +84,28 @@ function openOverlaySettings() {
  */
 export function OnboardingFlow({
   overlayDone,
-  accessibilityDone,
-  canTurnOn,
-  onTurnOnService,
+  usageDone,
+  ready,
+  startAtSetup = false,
   onFinish,
 }: {
   overlayDone: boolean;
-  accessibilityDone: boolean;
-  /** The app can switch its own service on (WRITE_SECURE_SETTINGS over adb). */
-  canTurnOn: boolean;
-  /** Turns the service on directly when it can, else opens Settings. */
-  onTurnOnService: () => void;
+  usageDone: boolean;
+  /**
+   * Open on the permissions page: someone already set up who lost a
+   * permission (or turned Precise mode off) has seen the intro.
+   */
+  startAtSetup?: boolean;
+  /** Set up in either mode (guardMode is not "none"): the send-off shows. */
+  ready: boolean;
   onFinish: () => void;
 }) {
   const { width } = useWindowDimensions();
-  const [page, setPage] = useState(0);
+  const firstPage = startAtSetup ? PAGES - 1 : 0;
+  const [page, setPage] = useState(firstPage);
   const [height, setHeight] = useState(0);
   const ref = useAnimatedRef<Animated.ScrollView>();
-  const scrollX = useSharedValue(0);
+  const scrollX = useSharedValue(firstPage * width);
   const scrollHandler = useAnimatedScrollHandler((e) => {
     scrollX.value = e.contentOffset.x;
   });
@@ -145,11 +149,7 @@ export function OnboardingFlow({
     setLimitNow(n);
   };
 
-  // Play's prominent disclosure: the service is only switched on (or Settings
-  // opened) after an explicit Agree on this sheet. Dismissing it is a no.
-  const [disclosing, setDisclosing] = useState(false);
-
-  if (overlayDone && accessibilityDone) {
+  if (ready) {
     return <ReadyScreen onFinish={onFinish} />;
   }
 
@@ -169,6 +169,7 @@ export function OnboardingFlow({
           ref={ref}
           horizontal
           pagingEnabled
+          contentOffset={{ x: firstPage * width, y: 0 }}
           showsHorizontalScrollIndicator={false}
           scrollEventThrottle={16}
           onScroll={scrollHandler}
@@ -217,7 +218,7 @@ export function OnboardingFlow({
                   accent={limitColor(lim)}
                   preview={<FeedPreview accent={limitColor(lim)} limit={lim} />}
                   title="Guilt"
-                  body="A timer floats over the feed. At your limit, a cat takes over."
+                  body="A timer floats over the app. At your limit, the cat shows you out."
                   onPress={() => chooseMode("guilt")}
                 >
                   <Text className="text-[11px] font-semibold uppercase text-dim" style={{ letterSpacing: 0.9 }}>
@@ -233,11 +234,11 @@ export function OnboardingFlow({
                   accent={C.toxic}
                   preview={<WalledPreview />}
                   title="Block"
-                  body="Reels and Shorts stay walled, all day."
+                  body="Your apps stay walled, all day."
                   onPress={() => chooseMode("block")}
                 >
                   <View className="gap-2.5">
-                    <Fact text="Instagram and YouTube still open. Only the reels are covered." />
+                    <Fact text="Block keeps you out of the apps you picked." />
                     <Fact text="No timer, no limit to set. Nothing to negotiate with." />
                     <Fact text="Switch back to Guilt from the home screen whenever you like." />
                   </View>
@@ -258,7 +259,7 @@ export function OnboardingFlow({
                   <SwitchRow
                     on={overlayDone}
                     title="Draw over apps"
-                    body="So the timer can float on the feed."
+                    body="So the timer can float over the app."
                     action="Open overlay permission"
                     onPress={() => {
                       feel("tap");
@@ -267,19 +268,25 @@ export function OnboardingFlow({
                     first
                   />
                   <SwitchRow
-                    on={accessibilityDone}
-                    title="Accessibility service"
-                    body={canTurnOn ? "One tap and it's on." : "Find “Wilt Reel Counter” and turn it on."}
-                    action={canTurnOn ? "Turn on" : "Open settings"}
-                    onPress={() => setDisclosing(true)}
+                    on={usageDone}
+                    title="Usage access"
+                    body="So Wilt knows when a guarded app is open."
+                    action="Open usage access"
+                    onPress={() => {
+                      feel("tap");
+                      openUsageAccessSettings();
+                    }}
                   />
                 </View>
                 <View className="mt-5 flex-row items-start gap-2">
                   <View style={{ marginTop: 3 }}><LockIcon size={12} color={C.dim} /></View>
                   <Text className="flex-1 text-[12px] leading-[17px] text-dim">
-                    Reads Instagram and YouTube only. Nothing leaves your phone.
+                    Wilt sees which app is open, never what is in it. Nothing leaves your phone.
                   </Text>
                 </View>
+                <Text className="mt-3 text-[12px] leading-[17px] text-dim">
+                  Want it to guard only Reels and Shorts? Turn on Precise mode in Apps later.
+                </Text>
               </Drift>
             </View>
           </View>
@@ -301,16 +308,6 @@ export function OnboardingFlow({
           />
         </View>
       </View>
-
-      <AccessibilityDisclosure
-        visible={disclosing}
-        canTurnOn={canTurnOn}
-        onAgree={() => {
-          setDisclosing(false);
-          onTurnOnService();
-        }}
-        onDecline={() => setDisclosing(false)}
-      />
     </View>
   );
 }
@@ -318,10 +315,10 @@ export function OnboardingFlow({
 /**
  * The prominent disclosure Play requires before an accessibility service that
  * is not an assistive tool: what is read, why, what is kept, and an explicit
- * Agree. Keep it in step with ACCESSIBILITY_DESCRIPTION in withReelCounter.js
- * and the privacy policy.
+ * Agree. Shown when Precise mode is turned on (PreciseSheet). Keep it in step
+ * with ACCESSIBILITY_DESCRIPTION in withReelCounter.js and the privacy policy.
  */
-function AccessibilityDisclosure({
+export function AccessibilityDisclosure({
   visible,
   canTurnOn,
   onAgree,
@@ -341,9 +338,9 @@ function AccessibilityDisclosure({
             What Wilt reads, and why
           </Typography>
           <Typography type="body-sm" muted className="leading-6">
-            Wilt uses Android's Accessibility service to read what is on screen inside Instagram and
-            YouTube. That is how it knows a Reel or a Short is playing, counts the time, and covers
-            the feed at your limit.
+            Precise mode is optional. It uses Android's Accessibility service to read what is on
+            screen inside Instagram and YouTube. That is how it knows a Reel or a Short is playing,
+            counts the time, and covers the feed at your limit.
           </Typography>
           <Typography type="body-sm" muted className="leading-6">
             It also sees which app is open, so it can time any app you choose to block. It does not
@@ -912,6 +909,8 @@ function SwitchRow({
   return (
     <Pressable
       onPress={on ? undefined : onPress}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
       className="flex-row items-center gap-4 rounded-[18px] p-4 active:opacity-80"
       style={GLASS}
     >

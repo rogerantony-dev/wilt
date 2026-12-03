@@ -88,6 +88,13 @@ class WiltWidgetProvider : AppWidgetProvider() {
 
             views.setTextViewText(R.id.widget_reels, "$reels${plural(reels, " reel", " reels")}")
             views.setTextViewText(R.id.widget_shorts, "$shorts${plural(shorts, " short", " shorts")}")
+            // Standard mode (no accessibility service) counts time only, so a
+            // "0 reels 0 shorts" line would be a number it never collects.
+            val countsShown = reels > 0 || shorts > 0 ||
+                expo.modules.wiltnative.UsageGuard.accessibilityEnabled(context)
+            val countVisibility = if (countsShown) android.view.View.VISIBLE else android.view.View.GONE
+            views.setViewVisibility(R.id.widget_reels, countVisibility)
+            views.setViewVisibility(R.id.widget_shorts, countVisibility)
 
             // Tapping the widget opens the app.
             context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->

@@ -21,6 +21,11 @@ export type WiltApp = { pkg: string; label: string; icon: string | null };
 export type WiltStatus = {
   /** "Draw over other apps" permission granted. */
   overlay: boolean;
+  /**
+   * Usage access granted: Standard mode can see which app is in front.
+   * False when missing (an old native build); see components/guardmode.ts.
+   */
+  usageAccess: boolean;
   /** Accessibility service toggled on in system settings. */
   accessibilityEnabled: boolean;
   /** Enabled AND the service has actually connected (i.e. working). */
@@ -86,6 +91,8 @@ type NativeModule = {
   wearItem(slot: string, id: string): boolean;
   buyItem(slot: string, id: string, balance: number): boolean;
   turnOnService(): boolean;
+  openUsageAccessSettings(): void;
+  openAccessibilitySettings(): void;
   setSurface(key: WiltSurface, on: boolean): void;
   listApps(): WiltApp[];
   addApp(pkg: string): void;
@@ -104,7 +111,9 @@ try {
 export function getStatus(): WiltStatus | null {
   if (!nativeModule) return null;
   try {
-    return nativeModule.getStatus();
+    const status = nativeModule.getStatus();
+    // An older native build has no usageAccess field: read it as not granted.
+    return { ...status, usageAccess: status.usageAccess === true };
   } catch {
     return null;
   }
@@ -210,6 +219,26 @@ export function turnOnService(): boolean {
     return nativeModule.turnOnService();
   } catch {
     return false;
+  }
+}
+
+/** Settings > Usage access, on Wilt's own page where the phone allows it. */
+export function openUsageAccessSettings(): void {
+  if (!nativeModule) return;
+  try {
+    nativeModule.openUsageAccessSettings();
+  } catch {
+    // no-op if the native module isn't available
+  }
+}
+
+/** Settings > Accessibility on Wilt's entry, where Precise mode is turned off. */
+export function openAccessibilitySettings(): void {
+  if (!nativeModule) return;
+  try {
+    nativeModule.openAccessibilitySettings();
+  } catch {
+    // no-op if the native module isn't available
   }
 }
 

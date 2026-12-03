@@ -16,6 +16,12 @@ carefully and specifically. Vagueness reads as evasion.
 
 **Which permission:** Accessibility API (`BIND_ACCESSIBILITY_SERVICE`)
 
+**It is optional.** Since 1.11.0 Wilt works without it: by default it uses
+Usage access and a foreground service to guard whole apps (see the
+foreground service declaration below). The accessibility service is "Precise
+mode", which the user turns on from the Apps sheet when they want only Reels,
+Shorts and other chosen parts guarded rather than the whole app.
+
 **Is your app an accessibility tool?** No. The service is declared in the app as
 `android:isAccessibilityTool="false"`.
 
@@ -26,12 +32,14 @@ carefully and specifically. Vagueness reads as evasion.
 > YouTube Shorts, show that time back to them live, and block those feeds once
 > they pass a daily limit they set themselves.
 >
-> The Accessibility API is the only mechanism on Android that lets an app
-> determine that a Reels or Shorts player is currently on screen inside another
-> app. Android provides no other API for this. Usage-stats APIs report only which
-> app is in the foreground, which cannot distinguish watching Reels from reading
-> direct messages inside Instagram, so the app cannot perform its core function
-> without this permission.
+> Wilt works without this permission by guarding whole apps through Usage access.
+> The accessibility service is an optional "Precise mode" for users who want to
+> keep the rest of Instagram and YouTube (messages, regular videos) open and
+> guard only the short-form feeds. The Accessibility API is the only mechanism on
+> Android that lets an app determine that a Reels or Shorts player is currently on
+> screen inside another app. Usage-stats APIs report only which app is in the
+> foreground, which cannot distinguish watching Reels from reading direct
+> messages inside Instagram, so Precise mode cannot work without this permission.
 >
 > Screen content is read in two apps only, `com.instagram.android` and
 > `com.google.android.youtube`. There the service uses it to increment a timer
@@ -46,17 +54,19 @@ carefully and specifically. Vagueness reads as evasion.
 > UPI and banking apps so it never draws over or blocks them. No content of any
 > other app is read.
 
-**How users are told, before enabling it:** On the onboarding permissions page,
-tapping the Accessibility service row opens a dedicated disclosure sheet before
+**How users are told, before enabling it:** Onboarding no longer asks for it.
+In the Apps sheet, the first row is "Precise mode". Tapping it opens a sheet that
+explains what it does and warns that Google Pay blocks payments while it is on;
+its "Turn on Precise mode" button opens a dedicated disclosure sheet before
 anything else happens. Android's Accessibility settings are opened only after
 the user taps "Agree and open settings"; "Not now", the back button or a tap
 outside closes the sheet and nothing is turned on. Its wording (keep in step
 with `AccessibilityDisclosure` in `components/Onboarding.tsx`):
 
 > **Accessibility service.** What Wilt reads, and why.
-> Wilt uses Android's Accessibility service to read what is on screen inside
-> Instagram and YouTube. That is how it knows a Reel or a Short is playing,
-> counts the time, and covers the feed at your limit.
+> Precise mode is optional. It uses Android's Accessibility service to read what
+> is on screen inside Instagram and YouTube. That is how it knows a Reel or a
+> Short is playing, counts the time, and covers the feed at your limit.
 > It also sees which app is open, so it can time any app you choose to block.
 > It does not read the content of any other app.
 > Only your daily totals are kept, on this phone. Nothing is sent anywhere or
@@ -73,14 +83,50 @@ shows a disclosure; it was the likely cause of the 1 December 2026 "Missing
 prominent disclosure" rejection. Re-record it from a fresh install, upload it
 unlisted to YouTube, and paste the link into the declaration.
 
-What it must show, in order: the onboarding tour, the permissions page, a tap
-on the Accessibility service row, the disclosure sheet held on screen long
-enough to read, "Agree and open settings", Android's Accessibility settings,
+What it must show, in order: the dashboard, the Apps sheet, a tap on the
+Precise mode row, the Precise mode sheet, "Turn on Precise mode", the disclosure
+sheet held on screen long enough to read, "Agree and open settings", Android's Accessibility settings,
 Installed apps, the Wilt Reel Counter page with the system-shown description,
 the switch and the "Allow Wilt Reel Counter to have full control" dialog, back
 to the dashboard, then Instagram Reels with the floating timer counting.
 
-Re-record it whenever the onboarding copy or the service description changes.
+Re-record it whenever the Precise mode copy or the service description changes.
+
+---
+
+## Foreground service declaration: special use
+
+Since 1.11.0 the manifest declares `UsageGuardService` with
+`android:foregroundServiceType="specialUse"` and the permissions
+`FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_SPECIAL_USE`. Play asks for a
+description and a short video.
+
+**Subtype (in the manifest):** "Counts time in the apps the user chose and shows
+a timer over them"
+
+**Description:**
+
+> Wilt is a screen-time tool. In its standard mode it does not use an
+> accessibility service. Instead a foreground service reads Android's usage
+> events once a second to see which app is in front. When an app the user chose
+> to guard (in the Apps sheet) is in front, it counts the time, shows a floating
+> timer over that app and, once the user's own daily limit is reached or Block
+> mode is on, sends the user to the home screen. When no guarded app is in front
+> it draws nothing. It must keep running while the user is in other apps, which
+> is exactly when Wilt's own UI is not on screen, so no other foreground service
+> type fits: it is not media, location, data sync or a short task. It stops when
+> the screen is off, when the user takes Usage access away, or when the user
+> turns on Precise mode (the accessibility service), which takes over. Its
+> notification ("Wilt is on.") is silent and opens Wilt.
+
+**Video:** a fresh install, onboarding to the permissions page, granting Usage
+access, then opening a guarded app: the timer appears, and in Block mode the app
+closes to the home screen with "<app> is blocked."
+
+**Usage access (`PACKAGE_USAGE_STATS`):** granted by the user in Settings >
+Special app access > Usage access, from the onboarding row "Usage access". The
+onboarding page says "Wilt sees which app is open, never what is in it. Nothing
+leaves your phone."
 
 ---
 
@@ -170,11 +216,15 @@ No account. No sign-up. No ads. No analytics. Wilt makes no network requests
 at all, and everything it records stays in your phone's private storage.
 
 HOW IT WORKS
-Wilt uses Android's accessibility service to tell when a Reel or a Short is on
-screen. That is the only way an Android app can know this. It reads screen
-content only inside Instagram and YouTube, nothing else on your phone, and what it sees
-is counted and discarded, never stored or sent anywhere. You turn it on yourself
-during setup and can turn it off at any time in Android Settings.
+Wilt uses Android's Usage access to see which app is open, never what is in it,
+and guards the apps you pick as a whole. Payment apps keep working.
+
+Want only the Reels and Shorts guarded, with the rest of Instagram and YouTube
+left alone? Turn on Precise mode. It uses Android's accessibility service, the
+only way an Android app can tell a Reel or a Short is on screen. It reads screen
+content only inside Instagram and YouTube, and what it sees is counted and
+discarded, never stored or sent anywhere. It is optional and off until you turn
+it on. Some payment apps, Google Pay among them, refuse payments while it is on.
 ```
 
 ---

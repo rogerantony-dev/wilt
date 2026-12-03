@@ -5,6 +5,7 @@ import { ChartIcon, GithubIcon, LinkOutIcon } from "./icons";
 
 import { C, Kicker, Segmented } from "./console";
 import { buildView, type HistoryRange } from "./history";
+import type { GuardMode } from "./guardmode";
 import { getHistory } from "../modules/wiltnative";
 import { SheetHeader, SheetScrollView, TallSheet } from "./TallSheet";
 import { BarChart } from "./ui/bar-chart";
@@ -52,26 +53,32 @@ function dayOfMonth(date: string): string {
 
 export function HistoryScreen({
   visible,
+  mode,
   onClose,
 }: {
   visible: boolean;
+  mode: GuardMode;
   onClose: () => void;
 }) {
   return (
     <TallSheet visible={visible} onClose={onClose}>
       {/* Mounted per open (TallSheet unmounts its children on close), so the
           history is read fresh each time and nothing runs while it is shut. */}
-      <History />
+      <History standard={mode === "standard"} />
     </TallSheet>
   );
 }
 
-function History() {
+function History({ standard }: { standard: boolean }) {
   const [range, setRange] = useState<HistoryRange>("7d");
-  const [metric, setMetric] = useState<Metric>("time");
+  const [picked, setPicked] = useState<Metric>("time");
 
   // Read once per open: this mounts each time the sheet does.
   const history = useMemo(() => getHistory(), []);
+  // Standard mode counts time only. Its Count would be all zeros, so it is
+  // offered only while some day on record has counts (from Precise mode).
+  const showCount = !standard || history.some((d) => d.count > 0 || d.shorts > 0);
+  const metric: Metric = showCount ? picked : "time";
   const today = useMemo(() => localToday(), []);
   const view = useMemo(() => buildView(history, range, today), [history, range, today]);
 
@@ -120,14 +127,16 @@ function History() {
               value={range}
               onChange={setRange}
             />
-            <Segmented<Metric>
-              options={[
-                { key: "time", label: "Time" },
-                { key: "count", label: "Count" },
-              ]}
-              value={metric}
-              onChange={setMetric}
-            />
+            {showCount ? (
+              <Segmented<Metric>
+                options={[
+                  { key: "time", label: "Time" },
+                  { key: "count", label: "Count" },
+                ]}
+                value={metric}
+                onChange={setPicked}
+              />
+            ) : null}
           </View>
 
           {!hasData ? (
@@ -174,7 +183,9 @@ function History() {
                   </View>
                 ) : (
                   <Text size="xs" className="text-center text-dim">
-                    Reels + shorts combined. They share one timer.
+                    {standard
+                      ? "Time in the apps you guard."
+                      : "Reels + shorts combined. They share one timer."}
                   </Text>
                 )}
               </View>

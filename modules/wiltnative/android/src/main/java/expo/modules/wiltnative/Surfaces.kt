@@ -37,6 +37,14 @@ object Surfaces {
   fun isAppGuarded(prefs: SharedPreferences, parts: List<String>): Boolean =
     parts.all { isGuarded(prefs, it) }
 
+  /**
+   * Standard mode guards an app whole when any of its parts is guarded: it
+   * sees only which app is open, not which part of it, so it can't do better
+   * without over- or under-guarding, and over is the side the user picked.
+   */
+  fun isAnyGuarded(prefs: SharedPreferences, parts: List<String>): Boolean =
+    parts.any { isGuarded(prefs, it) }
+
   // --- Apps the user added -----------------------------------------------------
   //
   // Any other app can be added to the Apps sheet and is guarded as a whole. Its

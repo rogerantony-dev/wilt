@@ -26,6 +26,7 @@ import {
   addApp,
   removeApp,
   turnOnService,
+  openAccessibilitySettings,
   type WiltMode,
   type WiltStatus,
   type WiltSurface,
@@ -35,6 +36,8 @@ import { NO_OUTFIT, normalizeOutfit, type Outfit } from "./components/closet";
 import { MilestoneModal } from "./components/MilestoneModal";
 import { Sheet } from "./components/Sheet";
 import { AppsSheet } from "./components/AppsSheet";
+import { PreciseSheet } from "./components/PreciseSheet";
+import { guardMode } from "./components/guardmode";
 import { DiscHero } from "./components/DiscHero";
 import { ChartIcon, ChevronDownIcon, HourglassIcon, LockIcon, PlusIcon, ShieldIcon, ShirtIcon, SlidersIcon, StopwatchIcon } from "./components/icons";
 import { AmbientField, DayAccent } from "./components/AmbientField";
@@ -78,6 +81,7 @@ export default function App() {
   const coinLifted = useSharedValue(0);
   const [limitPickerOpen, setLimitPickerOpen] = useState(false);
   const [appsOpen, setAppsOpen] = useState(false);
+  const [preciseOpen, setPreciseOpen] = useState(false);
   const [milestone, setMilestone] = useState<{
     kind: "streak";
     streak: number;
@@ -102,18 +106,18 @@ export default function App() {
   }, []);
   const refresh = useCallback(() => applyStatus(getStatus()), [applyStatus]);
 
-  // Poll status for a few seconds after coming to the foreground. The
-  // accessibility service writes its "connected" heartbeat a beat after you
-  // flip the toggle, so a single read on resume can miss it and the setup
-  // would look incomplete until the next app switch. We stop early once both
-  // permissions are live (so the tick lands and onboarding hands off to home).
+  // Poll status for a few seconds after coming to the foreground. A permission
+  // granted in Settings (or the accessibility service's heartbeat) can land a
+  // beat after you come back, so a single read on resume can miss it and the
+  // setup would look incomplete until the next app switch. We stop early once
+  // Wilt is set up in either mode (so the tick lands and onboarding hands off).
   const syncStatus = useCallback(() => {
     if (pollRef.current) clearTimeout(pollRef.current);
     let attempts = 0;
     const tick = () => {
       const next = getStatus();
       applyStatus(next);
-      const ready = next?.overlay === true && next?.accessibilityRunning === true;
+      const ready = guardMode(next) !== "none";
       if (ready || (attempts += 1) >= 8) {
         pollRef.current = null;
         return;
@@ -145,8 +149,9 @@ export default function App() {
   });
 
   const overlayDone = status?.overlay === true;
-  const accessibilityDone = status?.accessibilityRunning === true;
-  const allReady = overlayDone && accessibilityDone;
+  // Precise (accessibility service), Standard (Usage access) or not set up.
+  const guard = guardMode(status);
+  const allReady = guard !== "none";
   // Whether the overlay permission was already granted when the app came up.
   // A fresh install has neither permission, so a missing overlay at launch
   // means this run goes through onboarding: hold on its send-off screen until
@@ -158,7 +163,7 @@ export default function App() {
   const [onboardingFinished, setOnboardingFinished] = useState(false);
   const showDashboard = allReady && (setUpAtLaunch.current !== false || onboardingFinished);
 
-  // Onboarding's switch: on directly where the app may do it, else Settings.
+  // Precise mode's turn-on: on directly where the app may do it, else Settings.
   const turnOn = useCallback(() => {
     if (turnOnService()) {
       feel("confirm");
@@ -331,9 +336,9 @@ export default function App() {
         ) : (
           <OnboardingFlow
             overlayDone={overlayDone}
-            accessibilityDone={accessibilityDone}
-            canTurnOn={status?.canAutoResume === true}
-            onTurnOnService={turnOn}
+            usageDone={status?.usageAccess === true}
+            ready={allReady}
+            startAtSetup={setUpAtLaunch.current === true}
             onFinish={() => setOnboardingFinished(true)}
           />
         )}
@@ -379,17 +384,28 @@ export default function App() {
         }}
       />
 
-      <HistoryScreen visible={screen === "history"} onClose={() => setScreen("home")} />
+      <HistoryScreen visible={screen === "history"} mode={guard} onClose={() => setScreen("home")} />
 
       <AppsSheet
-        visible={appsOpen}
+        visible={appsOpen && !preciseOpen}
+        mode={guard}
         surfaces={status?.surfaces ?? {}}
         pendingOff={status?.surfacesPendingOff ?? []}
         customApps={status?.customApps ?? []}
         onToggle={toggleSurface}
         onAddApp={addGuardedApp}
         onRemoveApp={removeGuardedApp}
+        onOpenPrecise={() => setPreciseOpen(true)}
         onClose={() => setAppsOpen(false)}
+      />
+
+      <PreciseSheet
+        visible={preciseOpen}
+        on={guard === "precise"}
+        canTurnOn={status?.canAutoResume === true}
+        onTurnOn={turnOn}
+        onOpenSettings={openAccessibilitySettings}
+        onClose={() => setPreciseOpen(false)}
       />
 
       <LimitPicker

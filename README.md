@@ -75,13 +75,18 @@ Seven days, thirty, or everything, by time or by count. History starts the day y
 
 ## How it works
 
-The Accessibility API is the only mechanism on Android that can tell an app a Reels or Shorts player is on screen inside another app. Usage-stats APIs report only which app is in the foreground, which cannot separate watching Reels from reading DMs.
+Wilt has two modes, and which one is running follows from the permissions, nothing stored:
 
-The service is scoped in its configuration to exactly two packages, `com.instagram.android` and `com.google.android.youtube`. It reads the view tree in the moment to answer one question, "is a short-form player on screen right now", increments a timer, and at the limit navigates away from the feed. Screen content is evaluated and discarded.
+- **Standard** (the default) needs Usage access and the overlay permission. A foreground service, `UsageGuardService`, reads the system's usage events once a second for the app in front. A guarded app is counted with the pill up, or sent to the home screen when it is blocked. It sees which app is open, never what is in it, so Instagram and YouTube are guarded whole, and Reel and Short counts are not collected. No accessibility service means payment apps such as Google Pay keep working.
+- **Precise** (opt-in, from the Apps sheet) is the accessibility service. The Accessibility API is the only mechanism on Android that can tell an app a Reels or Shorts player is on screen inside another app. Usage-stats APIs report only which app is in the foreground, which cannot separate watching Reels from reading DMs. Google Pay refuses payments while it is on, until the phone restarts with it off, and Wilt warns about that before it goes on.
+
+The two never run together: the accessibility service connecting stops the usage watcher, and switching it off hands back to Standard. The day's accounting, the timer, the pill and the sheets are one `GuardEngine` that both drive.
+
+In Precise mode the service reads screen content only inside `com.instagram.android` and `com.google.android.youtube`. It reads the view tree in the moment to answer one question, "is a short-form player on screen right now", increments a timer, and at the limit navigates away from the feed. Screen content is evaluated and discarded.
 
 Nothing is recorded, logged, or transmitted. **There is no code anywhere in the app that makes a network request**, in JS or in the native service. (`INTERNET` does appear in the merged manifest, because React Native's template declares it, not because anything uses it.) Everything, history included, lives in a single `SharedPreferences` file on the device.
 
-So it needs two permissions, both explained before either is requested:
+So it needs two permissions, both explained before either is requested: draw over apps, and Usage access (or the accessibility service, for Precise mode).
 
 <p><img src="docs/screenshots/onboarding-4-permissions.png" width="255" alt="Onboarding page reading almost there, with switches for draw over apps and the accessibility service"></p>
 
@@ -121,9 +126,9 @@ npx expo run:android                    # debug build, installs, starts Metro
 Then enable both permissions on the device, which the app's onboarding walks you through:
 
 1. **Draw over other apps** → allow for Wilt.
-2. **Settings → Accessibility → Wilt Reel Counter** → on.
+2. **Usage access** → allow for Wilt (`adb shell appops set com.rogerantony.wilt GET_USAGE_STATS allow` does the same).
 
-Open Instagram Reels and the pill should appear within a second or two.
+Open Instagram or YouTube and the pill should appear within a second or two. For Precise mode, turn on **Settings → Accessibility → Wilt Reel Counter** (the Apps sheet's Precise mode row walks you there).
 
 ### Release build
 
@@ -152,7 +157,10 @@ Jest covers the pure logic, which is deliberately kept free of React and native 
 
 | Path | What it is |
 |---|---|
-| `plugin/native/ReelAccessibilityService.kt` | Detection, timing, blocking, the pill, the cover, the nudges |
+| `plugin/native/GuardEngine.kt` | Shared by both modes: day accounting, the timer, the pill, the nudge and limit sheets, the widget push |
+| `plugin/native/ReelAccessibilityService.kt` | Precise mode: node-tree detection, the Instagram cover and tray, back-bounces |
+| `plugin/native/UsageGuardService.kt` | Standard mode: the usage-events poll, guarding whole apps |
+| `plugin/native/GuardStartReceiver.kt` | Starts Standard mode after a reboot or an update |
 | `plugin/native/WiltWidgetProvider.kt` | The home-screen widget |
 | `plugin/native/res/` | Widget layouts, the dressed cat's PNG layers (`drawable-nodpi/`) |
 | `plugin/withReelCounter.js` | Config plugin that copies all of the above into `android/` at prebuild, and patches the manifest |
@@ -164,8 +172,8 @@ To add a Closet item: add it to `ITEMS` in `components/closet.ts` and, with the 
 
 ### Gotchas
 
-- **`adb shell am force-stop` kills the accessibility service**, and Android leaves it switched off. The app then drops back to onboarding until you re-enable it in Settings. Use `adb shell input keyevent KEYCODE_HOME` instead when you just want the app backgrounded.
-- **Payment apps and sideloaded builds.** Paytm blocks payments while an accessibility service is on that the Play Store did not install, and shows "Suspicious App Detected" naming Wilt. A Play install is let through, and so is Google Pay either way (tested on a Galaxy A54, 2026-11-22), so Wilt stays on in payment apps and only drops its overlays there. To test a local build with Paytm, install it as if from Play:
+- **`adb shell am force-stop` kills the accessibility service**, and Android leaves it switched off. In Precise mode without Usage access the app then drops back to onboarding until you re-enable it in Settings. Use `adb shell input keyevent KEYCODE_HOME` instead when you just want the app backgrounded.
+- **Payment apps and sideloaded builds.** Google Pay refuses payments while Wilt's accessibility service is on, even for a Play install, and keeps refusing until the phone restarts with it off; that is why Standard mode, which has no accessibility service, is the default. Paytm blocks payments while an accessibility service is on that the Play Store did not install, and shows "Suspicious App Detected" naming Wilt; a Play install is let through. In both modes Wilt only drops its overlays in payment apps and never blocks one. To test a local build with Paytm, install it as if from Play:
 
   ```bash
   adb push app-release.apk /data/local/tmp/w.apk

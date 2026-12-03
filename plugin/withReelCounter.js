@@ -18,21 +18,26 @@ const ACCESSIBILITY_CONFIG_RES = "@xml/wilt_accessibility_config";
  * treats them as escape characters.
  */
 const ACCESSIBILITY_SUMMARY =
-  "Counts your Reels and Shorts time so Wilt can time or block them.";
+  "Precise mode, optional: times or blocks only Reels and Shorts, not the whole app.";
 
 const ACCESSIBILITY_DESCRIPTION =
-  "Wilt uses this service to tell when Instagram Reels or YouTube Shorts is " +
-  "on screen, so it can count the time you spend there and, once you reach the " +
-  "daily limit you set, close the feed. It reads screen content only inside " +
-  "Instagram and YouTube. It also sees which app is open, so it can time any " +
-  "app you choose to block. Only daily totals are kept, on your phone; no data " +
-  "is sent anywhere or shared.";
+  "This is Precise mode, and it is optional: without it Wilt still works, " +
+  "guarding whole apps. When you turn it on, Wilt uses this service to tell " +
+  "when Instagram Reels or YouTube Shorts is on screen, so it can count the " +
+  "time you spend there and, once you reach the daily limit you set, close " +
+  "the feed. It reads screen content only inside Instagram and YouTube. It " +
+  "also sees which app is open, so it can time any app you choose to block. " +
+  "Only daily totals are kept, on your phone; no data is sent anywhere or " +
+  "shared. Some payment apps, Google Pay among them, refuse payments while " +
+  "this service is on.";
 
 /**
  * Wires up the native Reel-counter:
- *  1. Declares SYSTEM_ALERT_WINDOW + the AccessibilityService in the manifest,
- *     plus the home-screen widget receiver, the payment-pause resume receiver
- *     and the receiver that restores the service after a reboot or update.
+ *  1. Declares SYSTEM_ALERT_WINDOW + the AccessibilityService (Precise mode)
+ *     in the manifest, plus Usage access and the foreground UsageGuardService
+ *     (Standard mode), the home-screen widget receiver, the restore-check
+ *     receiver, and the receivers that restore the service and start Standard
+ *     mode after a reboot or update.
  *  2. Copies the Kotlin sources, the accessibility config XML, and the widget
  *     resources (layout/drawable/xml) into the generated Android project during
  *     prebuild.
@@ -86,13 +91,32 @@ function withReelCounterManifest(config) {
     // accessibility service on (onboarding, and after a reboot or update)
     // instead of sending the user to Settings. Harmless without the grant.
     // RECEIVE_BOOT_COMPLETED: put the service back after a reboot.
+    // Standard mode (no Accessibility): FOREGROUND_SERVICE and its
+    // SPECIAL_USE type keep UsageGuardService polling; POST_NOTIFICATIONS lets
+    // its silent "Wilt is on" notification show (it is never asked for; the
+    // service runs without it).
     for (const name of [
       "android.permission.WRITE_SECURE_SETTINGS",
       "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+      "android.permission.POST_NOTIFICATIONS",
     ]) {
       if (!permissions.some((p) => p.$["android:name"] === name)) {
         permissions.push({ $: { "android:name": name } });
       }
+    }
+    // PACKAGE_USAGE_STATS: Usage access, which Standard mode reads to see which
+    // app is in front. The user grants it in Settings (Special app access).
+    // A protected permission, hence tools:ignore.
+    AndroidConfig.Manifest.ensureToolsAvailable(manifest);
+    if (!permissions.some((p) => p.$["android:name"] === "android.permission.PACKAGE_USAGE_STATS")) {
+      permissions.push({
+        $: {
+          "android:name": "android.permission.PACKAGE_USAGE_STATS",
+          "tools:ignore": "ProtectedPermissions",
+        },
+      });
     }
     manifest.manifest["uses-permission"] = permissions;
 
@@ -181,6 +205,30 @@ function withReelCounterManifest(config) {
       });
     }
 
+    // Standard mode's watcher: a long-lived foreground service that polls
+    // usage events for the app in front. Play asks for the special-use reason.
+    const guardDeclared = application.service.some(
+      (s) => s.$["android:name"] === ".UsageGuardService"
+    );
+    if (!guardDeclared) {
+      application.service.push({
+        $: {
+          "android:name": ".UsageGuardService",
+          "android:exported": "false",
+          "android:foregroundServiceType": "specialUse",
+        },
+        property: [
+          {
+            $: {
+              "android:name": "android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE",
+              "android:value":
+                "Counts time in the apps the user chose and shows a timer over them",
+            },
+          },
+        ],
+      });
+    }
+
     // The home-screen widget receiver (reads the same counts the service writes).
     application.receiver = application.receiver || [];
     const widgetDeclared = application.receiver.some(
@@ -240,6 +288,28 @@ function withReelCounterManifest(config) {
       application.receiver.push({
         $: {
           "android:name": ".ServiceRestoreReceiver",
+          "android:exported": "true",
+        },
+        "intent-filter": [
+          {
+            action: [
+              { $: { "android:name": "android.intent.action.BOOT_COMPLETED" } },
+              { $: { "android:name": "android.intent.action.MY_PACKAGE_REPLACED" } },
+            ],
+          },
+        ],
+      });
+    }
+
+    // Starts Standard mode's watcher after a reboot or an app update, so
+    // guarding resumes without opening Wilt. Both broadcasts are system-only.
+    const guardStartDeclared = application.receiver.some(
+      (r) => r.$["android:name"] === ".GuardStartReceiver"
+    );
+    if (!guardStartDeclared) {
+      application.receiver.push({
+        $: {
+          "android:name": ".GuardStartReceiver",
           "android:exported": "true",
         },
         "intent-filter": [
