@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy — Wilt</title>
-<meta name="description" content="Privacy policy for Wilt, an Android screen-time app for Instagram Reels and YouTube Shorts. No accounts, no servers, no tracking.">
+<meta name="description" content="Privacy policy for Wilt, an Android screen-time app for Instagram, YouTube and the apps you pick. No accounts, no servers, no tracking.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232E9466'/%3E%3Cg transform='translate(4 -1)'%3E%3Cpath d='M 26 42 L 31 20 L 44 36 Z' fill='%23141413'/%3E%3Cpath d='M 66 42 L 61 20 L 48 36 Z' fill='%23141413'/%3E%3Cpath d='M 46 30 C 63 30, 74 42, 74 56 C 74 71, 62 82, 46 82 C 30 82, 18 71, 18 56 C 18 42, 29 30, 46 30 Z' fill='%23141413'/%3E%3Ccircle cx='35' cy='53' r='4.6' fill='%232E9466'/%3E%3Ccircle cx='57' cy='53' r='4.6' fill='%232E9466'/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root {
@@ -100,11 +100,13 @@
   </header>
 
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated 22 November 2026</p>
+  <p class="updated">Last updated 3 December 2026</p>
 
 <p class="lead">Wilt is a screen-time app for Android. It counts the time you spend on
-Instagram Reels and YouTube Shorts, shows that time back to you, and can block
-those feeds once you reach a daily limit you set.</p>
+Instagram, YouTube and any other app you pick, shows that time back to you, and
+can block them once you reach a daily limit you set. With Precise mode turned
+on it narrows that to Instagram Reels, YouTube Shorts and the other parts you
+choose.</p>
 <div class="callout"><p>This policy describes what Wilt does with your information. The short version:
 Wilt does not collect it, does not send it anywhere, and does not have a server
 to send it to.</p></div>
@@ -112,7 +114,8 @@ to send it to.</p></div>
 <p>Wilt stores the following on your device only:</p>
 <ul>
 <li>The daily limit you set, and the mode you chose (time or block).</li>
-<li>How long you have spent on Reels and Shorts today, and on previous days.</li>
+<li>How long you have spent in the apps (or, in Precise mode, the parts of them)
+you chose to guard, today and on previous days.</li>
 <li>Your streak, coins, and the clothes you have bought for the cat.</li>
 </ul>
 <p>This information is kept in your device&#39;s private app storage. Nothing else on
@@ -130,12 +133,26 @@ nothing to sell or share with anyone.</li>
 <li><strong>No cloud backup.</strong> Automatic Android backup is switched off for this app, so
 your usage history is not copied to Google Drive.</li>
 </ul>
-<h2>The accessibility service</h2>
-<p>Wilt uses Android&#39;s Accessibility Service API. This is the only way an Android
-app can tell what is currently on screen in another app, and Wilt needs that to
-know when a Reel or a Short is playing.</p>
-<p>You have to turn this on yourself in Android Settings, and you can turn it off at
+<h2>Usage access (the standard way Wilt works)</h2>
+<p>By default Wilt uses Android&#39;s Usage access. It reads the system&#39;s record of
+which app came to the front, and uses only that: when an app you chose to guard
+is in front, Wilt counts the time and shows its timer, or sends you to the home
+screen if it is blocked. Usage access tells Wilt which app is open, never what
+is in it.</p>
+<p>To keep the timer running while you use other apps, Wilt runs a foreground
+service, which Android shows as a silent &quot;Wilt is on&quot; notification.</p>
+<p>You grant Usage access yourself in Android Settings, and you can take it away at
 any time in the same place.</p>
+<h2>The accessibility service (Precise mode, optional)</h2>
+<p>Precise mode is off unless you turn it on. It uses Android&#39;s Accessibility
+Service API. This is the only way an Android app can tell what is currently on
+screen in another app, and Precise mode needs that to know when a Reel or a
+Short is playing, so it can guard only those parts of Instagram and YouTube
+rather than the whole app.</p>
+<p>You have to turn this on yourself in Android Settings, after Wilt explains what
+it reads, and you can turn it off at any time in the same place. Some payment
+apps, Google Pay among them, refuse payments while it is on; Wilt says so before
+you turn it on.</p>
 <p><strong>What it can see.</strong> Screen content is read in two apps only: Instagram
 (<code>com.instagram.android</code>) and YouTube (<code>com.google.android.youtube</code>). Within
 those two apps, it looks for the on-screen signs of a Reels or Shorts player.</p>
@@ -151,16 +168,21 @@ screenshot, or transmit anything it sees. It does not read your messages, your
 posts, your account details, or your passwords.</p>
 <p><strong>What it can do.</strong> When you reach your limit, the service navigates away from
 the feed. This is why it is permitted to perform gestures.</p>
-<p><strong>Payment apps.</strong> Wilt recognises UPI and banking apps so it never draws over
-them and never blocks one, even if you add it in the Apps sheet. To know which
-apps those are, Wilt looks on the phone for apps that accept UPI payment links or
-whose name says bank, UPI, pay or wallet, plus a short list built into Wilt. That
-check happens on the phone; no list of the apps on your phone is stored outside
-it, collected or sent anywhere.</p>
+<p><strong>Payment apps.</strong> In either mode, Wilt recognises UPI and banking apps so it
+never draws over them, never counts them and never blocks one, even if you add
+it in the Apps sheet. To know which apps those are, Wilt looks on the phone for
+apps that accept UPI payment links or whose name says bank, UPI, pay or wallet,
+plus a short list built into Wilt. That check happens on the phone; no list of
+the apps on your phone is stored outside it, collected or sent anywhere.</p>
 <h2>Other permissions</h2>
 <ul>
-<li><strong>Display over other apps.</strong> Draws the floating timer pill on top of Instagram
-and YouTube. It shows only your own elapsed time.</li>
+<li><strong>Display over other apps.</strong> Draws the floating timer pill on top of the apps
+you guard. It shows only your own elapsed time.</li>
+<li><strong>Foreground service and notifications.</strong> Keep the Usage access watcher
+running and show its silent &quot;Wilt is on&quot; notification. Wilt never asks for
+the notification permission; the watcher runs without it.</li>
+<li><strong>Run at startup.</strong> Starts the watcher again after the phone restarts or Wilt
+updates, so guarding carries on without opening the app.</li>
 <li><strong>Internet and network state.</strong> These appear in the app&#39;s permission list
 because standard Android app frameworks declare them. Wilt itself makes no
 network requests.</li>
