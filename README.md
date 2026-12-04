@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.rogerantony.wilt"><img src="https://img.shields.io/badge/Google%20Play-get%20Wilt-38C786?logo=googleplay&logoColor=white" alt="Get Wilt on Google Play"></a>
   <a href="https://github.com/rogerantony-dev/wilt/releases/latest"><img src="https://img.shields.io/github/v/release/rogerantony-dev/wilt?label=download%20apk" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
 </p>
@@ -92,7 +93,9 @@ So it needs two permissions, both explained before either is requested: draw ove
 
 ## Install
 
-Download the APK from [the latest release](https://github.com/rogerantony-dev/wilt/releases/latest).
+Get it on [Google Play](https://play.google.com/store/apps/details?id=com.rogerantony.wilt). That is the current version, it updates itself, and payment apps trust a Play install.
+
+Or download the APK from [the latest release](https://github.com/rogerantony-dev/wilt/releases/latest). The GitHub APKs lag behind the Play version.
 
 **arm64 only**, which covers any phone from roughly 2017 onward. Older 32-bit devices will refuse to install it. Release APKs are signed with a development key rather than a Play Store key, so if you later move to a Play build you will need to uninstall first.
 
